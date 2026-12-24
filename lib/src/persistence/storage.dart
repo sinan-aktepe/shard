@@ -38,18 +38,13 @@
 ///   Future<String?> load(String key) async {
 ///     return _prefs.getString(key);
 ///   }
-///
-///   @override
-///   Future<void> delete(String key) async {
-///     await _prefs.remove(key);
-///   }
 /// }
 /// ```
 ///
 /// ## Usage with PersistentShard
 ///
 /// ```dart
-/// class MyShard extends PersistentShard<MyState> {
+/// class MyShard extends SimplePersistentShard<MyState> {
 ///   MyShard()
 ///       : super(
 ///           MyState.initial(),
@@ -82,12 +77,4 @@ abstract class StateStorage {
   ///
   /// Throws an exception if the load operation fails.
   Future<String?> load(String key);
-
-  /// Removes any value stored under [key].
-  ///
-  /// A no-op if the key is absent. After this completes, a subsequent [load]
-  /// for the same [key] must return `null`.
-  ///
-  /// Throws an exception if the delete operation fails.
-  Future<void> delete(String key);
 }

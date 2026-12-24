@@ -157,9 +157,8 @@ class ShardProvider<T extends Shard<dynamic>> extends StatefulWidget
   /// managing the shard's lifecycle.
   ///
   /// If a rebuild supplies a different [value] instance, descendants are
-  /// rebound to it: dependent widgets (including [ShardBuilder],
-  /// [ShardSelector], and [ShardListener] obtained via context) switch to the
-  /// new instance.
+  /// rebound to it: dependent widgets (including [ShardBuilder]
+  /// and [ShardSelector] obtained via context) switch to the new instance.
   ///
   /// ```dart
   /// final myShard = CounterShard();
@@ -241,11 +240,8 @@ class _ShardProviderState<T extends Shard<dynamic>>
   @override
   void didUpdateWidget(covariant ShardProvider<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    assert(
-      (widget.value == null) == (oldWidget.value == null),
-      'ShardProvider<$T> cannot switch between the create and value '
-      'constructors across rebuilds.',
-    );
+    // A shard this provider created stays in place until it is disposed.
+    if (_shouldDispose) return;
     // For the value constructor, follow the instance supplied by the caller.
     // The old instance is caller-owned, so nothing is disposed here;
     // updateShouldNotify picks up the change and rebuilds dependents.

@@ -187,6 +187,9 @@ class _ShardBuilderState<T extends Shard<S>, S>
     // (a null previous state is a legitimate value, not "uninitialized").
     final S previousState = _previousState as S;
     final S newState = _shard!.state;
+    // Updated before the callbacks run: a listener may emit, which re-enters
+    // this method and must see the current state as its previous one.
+    _previousState = newState;
 
     final shouldListen =
         widget.listenWhen == null ||
@@ -198,9 +201,6 @@ class _ShardBuilderState<T extends Shard<S>, S>
 
     final shouldBuild =
         widget.buildWhen == null || widget.buildWhen!(previousState, newState);
-
-    // Update previous state for next change
-    _previousState = newState;
 
     // Rebuild only if shouldBuild is true
     if (shouldBuild && mounted) {

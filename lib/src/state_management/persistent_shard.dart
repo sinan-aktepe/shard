@@ -97,9 +97,6 @@ abstract class PersistentShard<T, K> extends Shard<T>
   final bool _autoSave;
   final bool _autoLoad;
   final Duration _debounceDuration;
-  final int _version;
-  final String Function(int fromVersion, String payload)? _migrate;
-  final bool _flushOnPause;
 
   /// Creates a new [PersistentShard] with the given configuration.
   ///
@@ -113,9 +110,6 @@ abstract class PersistentShard<T, K> extends Shard<T>
   /// - [autoSave] - Whether to auto-save on state changes (default: true)
   /// - [autoLoad] - Whether to auto-load on init (default: true)
   /// - [debounceDuration] - Debounce duration for auto-save (default: 500ms)
-  /// - [version] - Current schema version stored in the persistence envelope
-  /// - [migrate] - Migrates an older stored payload to [version]
-  /// - [flushOnPause] - Flush a save when the app is paused/detached
   PersistentShard(
     super.initialState, {
     StateStorage? storage,
@@ -124,18 +118,12 @@ abstract class PersistentShard<T, K> extends Shard<T>
     bool autoSave = true,
     bool autoLoad = true,
     Duration debounceDuration = const Duration(milliseconds: 500),
-    int version = 1,
-    String Function(int fromVersion, String payload)? migrate,
-    bool flushOnPause = false,
   }) : _storage = storage,
        _storageFactory = storageFactory,
        _serializer = serializer,
        _autoSave = autoSave,
        _autoLoad = autoLoad,
        _debounceDuration = debounceDuration,
-       _version = version,
-       _migrate = migrate,
-       _flushOnPause = flushOnPause,
        super() {
     assert(
       storage != null || storageFactory != null,
@@ -160,6 +148,9 @@ abstract class PersistentShard<T, K> extends Shard<T>
   ///
   /// Override this method to merge the loaded data into your state.
   /// This gives you full control over how the loaded data is applied.
+  ///
+  /// If [state] can change before loading finishes, combine it with [data]
+  /// here; replacing it discards the early change.
   ///
   /// The [data] parameter is:
   /// - The deserialized data if storage had data
@@ -224,47 +215,78 @@ abstract class PersistentShard<T, K> extends Shard<T>
   @override
   void onInit() {
     super.onInit();
-    // Initialize persistence asynchronously but ensure it completes
-    // Use unawaited to avoid blocking, but track the future
-    _initializePersistence().catchError((error, stackTrace) {
-      onLoadError(error, stackTrace);
-    });
+    _initializePersistence(load: _autoLoad);
   }
 
-  Future<void> _initializePersistence() async {
+  /// The serialized slice from before loading began; `null` when not loading.
+  String? _sliceBeforeLoad;
+
+  bool get _changedDuringLoad =>
+      _sliceBeforeLoad != null && _currentSlice() != _sliceBeforeLoad;
+
+  String? _currentSlice() {
+    try {
+      return _serializer.serialize(toPersistence(state));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _initializePersistence({required bool load}) async {
     // Check if disposed before initializing
     if (isDisposed) {
       return;
     }
 
-    final storage = _storage ?? await _storageFactory!();
+    if (load) _sliceBeforeLoad ??= _currentSlice();
 
-    // Check again after async operation - might have been disposed during storage creation
-    if (isDisposed) {
+    try {
+      final storage = _storage ?? await _storageFactory!();
+
+      // Check again after async operation - might have been disposed during storage creation
+      if (isDisposed) {
+        return;
+      }
+
+      enablePersistence(
+        key: persistenceKey,
+        storage: storage,
+        serializer: _serializer,
+        toPersistence: toPersistence,
+        autoSave: _autoSave,
+        autoLoad: false, // Loaded below, where it can be awaited.
+        debounceDuration: _debounceDuration,
+        onLoadError: (error, stackTrace) =>
+            _finishLoad(() => onLoadError(error, stackTrace)),
+        onSaveError: onSaveError,
+        onLoadComplete: (data) => _finishLoad(() => onLoadComplete(data)),
+      );
+    } catch (error, stackTrace) {
+      if (!isDisposed) onLoadError(error, stackTrace);
       return;
     }
 
-    enablePersistence(
-      key: persistenceKey,
-      storage: storage,
-      serializer: _serializer,
-      toPersistence: toPersistence,
-      autoSave: _autoSave,
-      autoLoad: _autoLoad,
-      debounceDuration: _debounceDuration,
-      onLoadError: onLoadError,
-      onSaveError: onSaveError,
-      onLoadComplete: onLoadComplete,
-      version: _version,
-      migrate: _migrate,
-      flushOnPause: _flushOnPause,
-    );
+    // Handles its own errors via onLoadError.
+    if (load) await loadState();
+  }
+
+  void _finishLoad(void Function() callback) {
+    final changed = _changedDuringLoad;
+    try {
+      callback();
+    } finally {
+      _sliceBeforeLoad = null;
+    }
+    // The change may predate enablePersistence (async storageFactory), in
+    // which case no auto-save was scheduled for it.
+    if (changed && _autoSave) saveState();
   }
 
   /// Retries loading data from storage.
   ///
   /// Use this method to retry after a failed load, such as when
-  /// the user has fixed a storage issue.
+  /// the user has fixed a storage issue. The returned future completes once
+  /// loading has finished, whether or not it succeeded.
   ///
   /// ```dart
   /// ElevatedButton(
@@ -272,22 +294,7 @@ abstract class PersistentShard<T, K> extends Shard<T>
   ///   child: Text('Retry'),
   /// )
   /// ```
-  Future<void> retry() async {
-    // Check if disposed before retrying
-    if (isDisposed) {
-      return;
-    }
-
-    try {
-      await _initializePersistence();
-    } catch (error, stackTrace) {
-      // Only call onLoadError if not disposed
-      if (!isDisposed) {
-        // Call onLoadError but don't throw - retry is meant to be fire-and-forget
-        onLoadError(error, stackTrace);
-      }
-    }
-  }
+  Future<void> retry() => _initializePersistence(load: true);
 }
 
 /// A simplified [PersistentShard] for cases where the state type and
@@ -320,6 +327,7 @@ abstract class PersistentShard<T, K> extends Shard<T>
 ///
 /// - [toPersistence] returns the state as-is
 /// - [onLoadComplete] replaces the state with loaded data (or keeps initial if null)
+/// - If the state was changed before loading finished, that newer state wins
 ///
 /// You can override these methods if you need custom behavior.
 ///
@@ -345,9 +353,6 @@ abstract class SimplePersistentShard<T> extends PersistentShard<T, T> {
     super.autoSave,
     super.autoLoad,
     super.debounceDuration,
-    super.version,
-    super.migrate,
-    super.flushOnPause,
   });
 
   /// Returns the state as-is for persistence.
@@ -358,11 +363,13 @@ abstract class SimplePersistentShard<T> extends PersistentShard<T, T> {
 
   /// Replaces the current state with the loaded data.
   ///
-  /// If [data] is null (storage was empty), the initial state is kept.
-  /// Override this method if you need custom merge behavior.
+  /// If [data] is null (storage was empty), the initial state is kept. If the
+  /// state was changed before loading finished, the newer state is kept and
+  /// replaces the stored one. When early changes build on the stored value
+  /// (counters, appending to a list), override this method to merge them.
   @override
   void onLoadComplete(T? data) {
-    if (data != null) {
+    if (data != null && !_changedDuringLoad) {
       emit(data);
     }
   }

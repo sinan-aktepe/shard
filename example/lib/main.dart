@@ -26,7 +26,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: ShardProvider<CounterShard>(
-        create: CounterShard.new,
+        create: () => CounterShard(),
         child: const CounterScreen(),
       ),
     );

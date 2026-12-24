@@ -1,84 +1,37 @@
-## 2.0.0-dev.2
+## 1.0.2
 
-Bug-fix development release. No API changes; one behavior of `ShardProvider.value` is corrected to match its documentation.
+Bug fixes only; no API was added or removed.
 
-### Fixes
+**Behavior changes to check when upgrading**
 
-* **Fix**: `ShardProvider.value` now follows the provided instance across rebuilds. Previously the provider pinned whatever instance the *first* build supplied and silently ignored a new `value:`, so descendants (including `context.read` and context-bound `ShardBuilder`/`ShardSelector`/`ShardListener`) kept reading the stale shard. Swapping the value now rebinds dependents; switching between the `create` and `value` constructors across rebuilds now asserts in debug builds.
-* **Fix**: `ShardBuilder`, `ShardSelector`, and `ShardListener` obtained via context now rebind their listener when the provider above starts supplying a different shard instance, instead of staying attached to the old one.
-* **Fix**: `ShardBuilder`/`ShardListener` with a nullable state type (`Shard<T?>`) no longer suppress callbacks when the previous state is `null`. Previously a `null → value` transition never invoked `listener`, and a provided `buildWhen`/`listenWhen` was skipped entirely (with `buildWhen` set, the widget did not even rebuild).
-* **Fix**: `ShardSelector` now recomputes the selected value when a rebuild supplies a changed `selector` (e.g. a closure capturing a variable that changed). Previously the old selected value was shown until the next state emission.
-* **Fix**: `FutureShard.refresh` no longer races its cache invalidation against the fetch. The delete was fire-and-forget, so a slow async cache backend could complete the delete *after* the fresh result was written, wiping the new entry; the delete is now awaited before fetching. A synchronously-throwing `CacheService.delete` no longer escapes to the `refresh` caller either.
-* **Fix**: `StatePersistenceMixin` now auto-saves on `setStateInternal`, so states restored by `HistoryMixin`'s `undo`/`redo` are persisted. Previously only `emit`/`emitForce` triggered auto-save, leaving storage stale after an undo until the next emit (a `flushOnPause` or process kill in that window persisted the wrong state).
-* **Fix**: `throttle` no longer silently ignores a changed `duration` for an existing key. The new duration now takes effect the next time the key is idle; an active window keeps its original duration.
-* **Docs**: `ShardProvider.of` claimed `listen: true` rebuilds the widget on state emissions — it never did (by design; rebuilds are `ShardBuilder`/`ShardSelector`'s job). The doc now describes the real semantics: with `listen: true` the widget rebuilds only when the provided instance itself is replaced.
+* `FutureShard` now caches only if you override `cacheKey`. The default key was the class name, so `UserShard('A')` and `UserShard('B')` served each other's data. To keep caching, add e.g. `String get cacheKey => 'user_$userId';`.
+* `SimplePersistentShard` keeps a state change made before loading finished; it used to be replaced by the older stored value. If such changes build on the stored value (counters, appending to a list), override `onLoadComplete` to merge them.
 
-## 2.0.0-dev.1
+**Persistence**
 
-First 2.x development release. Three breaking changes plus a wave of additive features and fixes. The "zero runtime dependencies" guarantee is unchanged.
+* Disposing a shard now saves a change that was still waiting for the auto-save debounce. It used to be lost.
+* Auto-save no longer writes before the first load has finished, or when the persisted data did not change, so a failed load cannot lead to stored data being overwritten by an untouched state.
+* `PersistentShard.retry()` completes only after loading has finished, and also loads when `autoLoad` is `false`.
 
-### Breaking changes
+**Async and caching**
 
-* **BREAKING**: `AsyncValue<T>` gained a fourth state, `AsyncIdle<T>` (the not-yet-started state). Any exhaustive `switch` over an `AsyncValue` in your code must now handle `AsyncIdle` (or switch to the new `when`/`maybeWhen`). `FutureShard`/`StreamShard` are unaffected (they begin loading), and `AsyncShardBuilder` keeps working via a new optional `onIdle:` builder that defaults to the loading widget.
-* **BREAKING**: `StateStorage` gains a required `delete(String key)` method (per-key removal). Custom `StateStorage` implementations must add it — e.g. `await prefs.remove(key)` / `await box.delete(key)`. The bundled `FakeStateStorage` implements it.
-* **BREAKING**: persisted state is now stored in a version envelope (`{"__shard_v":N,"__shard_p":"…"}`) instead of the bare payload. Reads are legacy-tolerant — data written by 1.x is treated as version 1 — so **upgrades keep their data**. Only a 2.0→1.x *downgrade* cannot read 2.0-written data.
+* `FutureShard.refresh()` during the initial fetch no longer starts a second `build()`.
+* `FutureShard.refresh()` can no longer lose the fresh cache entry to a slow cache delete.
+* `StreamShard` reports an exception thrown by `build()` as `AsyncError` instead of crashing.
+* `CacheMixin.resolve` rethrows the fetcher's error when reading the fallback from the cache also fails.
 
-### Async (`AsyncValue` / commands)
+**Widgets**
 
-* **New**: `AsyncValue.when` / `maybeWhen` — exhaustive and partial pattern matching over idle/loading/data/error (loading and error receive `previousData`).
-* **New**: `AsyncValue.mapData` / `whenData` — transform or read the success value while preserving the variant.
-* **New**: `AsyncValue.guard(future, {previousData})` — runs a future and captures the outcome as `AsyncData`/`AsyncError`.
-* **New**: `AsyncShardBuilder.onIdle` — optional builder for the idle state.
-* **New**: `CommandShard<Arg, Res>` — a `Shard<AsyncValue<Res>>` for one-shot async actions (form submit, create/update/delete). Starts in `AsyncIdle`; `execute(arg)` runs the action (`AsyncLoading` → `AsyncData`/`AsyncError`) with a double-submit guard and dispose-safety, returning the result or null. `reset()` returns to idle. Renders with `AsyncShardBuilder` via `onIdle:`.
+* `ShardProvider.value`, and the `shard` parameter of `ShardBuilder` and `ShardSelector`, now follow a new instance passed on rebuild.
+* `ShardBuilder` calls `listener`, `listenWhen` and `buildWhen` when the previous state is `null`, and passes the correct previous state after a `listener` emits.
+* `ShardSelector` builds when the selected value is `null`, and uses a changed `selector` right away.
 
-### Shards & composition
+**Other**
 
-* **New**: `computedShard(sources, compute)` and `ComputedShard<T>` — a derived shard that listens to one or more `Listenable` sources and recomputes when any notifies. The function form is the recommended default; the subclass form gives a named type for `ShardProvider`.
-* **New**: `HistoryMixin<T>` — undo/redo for a `Shard` (`undo()`, `redo()`, `canUndo`, `canRedo`, `clearHistory()`, configurable `maxHistory`). Records via `onChange` and restores via `setStateInternal`, so restores notify listeners/observers without being re-recorded.
-* **New**: `Shard.stream` — a lazily-created broadcast `Stream<T>` of state changes (does not replay the current value; closes on dispose). Enables `StreamBuilder`, `await for`, and `emitsInOrder` stream assertions without a dependency.
-* **New**: `StreamShard.pause()` / `resume()` / `isPaused` — pause and resume the underlying stream subscription (e.g. while a screen is backgrounded). Events are buffered while paused per `StreamSubscription` semantics.
-* **New**: `deepEquals(a, b)` — structural equality for `List` / `Set` / `Map` / `Iterable` (recursive), with a `==` fallback for scalars. Useful in `buildWhen` / `listenWhen`, inside a `ShardSelector`, or anywhere collection-aware comparison helps.
-* **New**: `DeepEqualityMixin<T>` — a `Shard` mixin that makes `emit` dedupe state with `deepEquals` instead of `==`, so rebuilding a collection with identical contents no longer notifies listeners.
+* `debounce` does nothing on a disposed shard.
+* `throttle` respects a changed `duration` once the active window ends.
 
-### Widgets
-
-* **New**: `ShardListener` / `MultiShardListener` — listener-only widgets for side effects (navigation, snackbars) that invoke a callback on state changes without rebuilding. `MultiShardListener` nests several via the `SingleChildShardListener` interface, like `MultiShardProvider`.
-
-### Persistence
-
-* **New**: `StatePersistenceMixin.clearPersistence()` (inherited by `PersistentShard`) — deletes this shard's persisted slice via `StateStorage.delete` (cancelling any pending debounced save), for logout/wipe flows. Leaves in-memory state untouched.
-* **New**: schema versioning — `enablePersistence` and `PersistentShard`/`SimplePersistentShard` accept `version` (default 1) and `migrate(fromVersion, payload)`. `migrate` runs once when the stored version is older than `version`; it owns chaining intermediate migrations.
-* **New**: `flushOnPause` — `enablePersistence` and `PersistentShard`/`SimplePersistentShard` accept `flushOnPause` (default false). When enabled, a `WidgetsBindingObserver` flushes a save on `AppLifecycleState.paused`/`detached`, so a backgrounded app doesn't lose the last change inside the debounce window. The observer is removed on `disablePersistence`/dispose.
-
-### Caching
-
-* **New**: `MemoryCacheService` memory bounding:
-  * `maxEntries` — caps the number of retained entries (default `null`, unbounded); the oldest entries are evicted on `write` once the limit is exceeded.
-  * `evictExpired()` — removes all expired entries on demand and returns the count removed.
-  * `entryCount` — the number of entries currently held.
-  * `read` still returns expired entries, so stale-while-revalidate flows (`CacheMixin`'s `onErrorReturnOldCache`) keep working.
-* **New**: `CacheMixin.logCacheEvents` and `CacheMixin.onCacheLog(message)` — toggle cache logging and redirect log lines (to a custom logger, a test recorder, etc.). The default sink is `dart:developer.log(name: 'shard.cache')`.
-
-### Observability
-
-* **New**: `LoggingObserver` — a `ShardObserver` subclass that logs state changes and errors via `dart:developer.log(name: 'shard')` for DevTools integration. Defaults to `kDebugMode` so it's inert in release builds. Configurable `printer`, `shouldLog` predicate, `includeStackTrace`, and independent toggles for `logChanges` / `logErrors`.
-
-### Testing
-
-* **New**: `package:shard/shard_test.dart` — a separate public entry point for test utilities. Production builds do not link this code.
-  * `ShardTester<T>` for capturing and asserting state sequences (`recordedStates`, `expectStates`, `expectNoMoreStates`, `waitForNext`, `waitFor`, `clear`, `dispose`, plus a `scope` static helper).
-  * `shardTest<S, T>()` declarative helper for one-shot `build → act → expect` tests.
-  * `FakeStateStorage` and `FakeCacheService` — in-memory implementations of the `StateStorage` / `CacheService` interfaces with failure injection, latency simulation, and call inspection.
-  * `MockShardObserver` (plus `ObservedChange<T>` / `ObservedError` records) with a `scope` helper that safely installs/restores the global `Shard.observer` in a `finally` block.
-  * `ShardAssertionError` / `ShardTimeoutError` — the error types `ShardTester` throws on failure.
-
-### Fixes
-
-* **Fix**: `StatePersistenceMixin.disposePersistenceIfEnabled` previously reset `_saveQueue` to a fresh future and then called `saveState()`, which short-circuited because `_isDisposed` was already true. As a result, a pending debounced save was silently dropped on disposal. Disposal now flushes the final write by chaining it onto the existing save queue and bypassing the `isDisposed` guard.
-* **Fix**: `ShardSelector` now rebuilds correctly when the selected value is `null`. Previously a selector returning `null` (for example selecting a nullable field) left the widget stuck on `SizedBox.shrink()` and never invoked `builder`.
-* **Fix**: `ShardBuilder` and `ShardSelector` now rebind their listener when a different instance is supplied to the `shard:` parameter (via `didUpdateWidget`). Previously they kept listening to the originally-provided instance.
-* **Fix**: `FutureShard` no longer starts a second concurrent `build()` when `refresh()` is called while the initial fetch is still in flight. The initial fetch now participates in the same in-progress guard as `refresh()`.
-* **Fix**: `CacheMixin` no longer logs in release builds. Cache hit/miss/error logging is gated behind the new `logCacheEvents` getter (defaults to `kDebugMode`), so cache keys — which may contain user identifiers — are not emitted to release logs.
+**Coming from 2.0.0-dev?** That line is discontinued. State persisted by 2.0.0-dev uses a different format that 1.x cannot read.
 
 ## 1.0.1
 

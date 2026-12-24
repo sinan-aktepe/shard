@@ -1,6 +1,6 @@
 name: shard
 description: "A powerful, lightweight state management solution for Flutter with built-in persistence, debounce, throttle, and seamless widget integration."
-version: 2.0.0-dev.2
+version: 1.0.2
 homepage: https://shard-68cbe.web.app
 issue_tracker: https://github.com/sinan-aktepe/shard/issues
 documentation: https://shard-68cbe.web.app/en/getting-started/quick-start
@@ -19,4 +19,3 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  fake_async: ^1.3.1

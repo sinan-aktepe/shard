@@ -72,20 +72,6 @@ abstract class StreamShard<T> extends Shard<AsyncValue<T>> {
   @protected
   Stream<T> build();
 
-  /// Pauses the underlying stream subscription.
-  ///
-  /// While paused, source events are buffered per Dart's
-  /// [StreamSubscription.pause] semantics and delivered on [resume]. A no-op if
-  /// the shard has not subscribed yet (e.g. before [onInit]).
-  void pause() => _subscription?.pause();
-
-  /// Resumes a paused subscription, delivering any buffered events. A no-op if
-  /// not paused or not yet subscribed.
-  void resume() => _subscription?.resume();
-
-  /// Whether the underlying subscription is currently paused.
-  bool get isPaused => _subscription?.isPaused ?? false;
-
   /// Cancels the current subscription and re-subscribes to [build].
   ///
   /// The state transitions to [AsyncLoading] (retaining previous data)
@@ -114,17 +100,22 @@ abstract class StreamShard<T> extends Shard<AsyncValue<T>> {
   }
 
   void _subscribe() {
-    _subscription = build().listen(
-      (data) {
+    try {
+      _subscription = build().listen((data) {
         if (isDisposed) return;
         emit(AsyncData<T>(data));
-      },
-      onError: (Object e, StackTrace st) {
-        if (isDisposed) return;
-        addError(e, st);
-        emit(AsyncError<T>(e, st, state.dataOrNull));
-      },
-    );
+      }, onError: _handleError);
+    } catch (e, st) {
+      // build() itself failed, so there is no stream to report the error.
+      _subscription = null;
+      _handleError(e, st);
+    }
+  }
+
+  void _handleError(Object e, StackTrace st) {
+    if (isDisposed) return;
+    addError(e, st);
+    emit(AsyncError<T>(e, st, state.dataOrNull));
   }
 
   /// Disposes the shard and cancels the stream subscription.
