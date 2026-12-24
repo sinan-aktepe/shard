@@ -31,8 +31,6 @@ Bug fixes only; no API was added or removed.
 * `debounce` does nothing on a disposed shard.
 * `throttle` respects a changed `duration` once the active window ends.
 
-**Coming from 2.0.0-dev?** That line is discontinued. State persisted by 2.0.0-dev uses a different format that 1.x cannot read.
-
 ## 1.0.1
 
 * Updated README with improved documentation and examples
