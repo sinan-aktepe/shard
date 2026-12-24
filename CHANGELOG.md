@@ -1,3 +1,16 @@
+## Unreleased
+
+### Breaking changes
+
+* **BREAKING**: `FutureShard` no longer caches unless you override `cacheKey`, which now defaults to `null`. The old default (the runtime type name) made parameterized shards such as `UserShard('A')` and `UserShard('B')` serve each other's data. To keep caching, add e.g. `String get cacheKey => 'user_$userId';`.
+
+### Fixes
+
+* **Fix**: Disposing or pausing before the first load settles, or after it failed, no longer overwrites stored data with the initial state. Automatic saves now write only when the persisted slice actually changed.
+* **Fix**: Disposing after `clearPersistence()` no longer recreates the deleted key.
+* **Fix**: `SimplePersistentShard` keeps a state change made while loading instead of replacing it with the older stored value. If such changes build on the stored value (counters, appending to a list), override `onLoadComplete` to merge.
+* **New**: `PersistentShard.changedDuringLoad` tells `onLoadComplete` whether the persisted slice changed while loading, so it can merge.
+
 ## 2.0.0-dev.2
 
 Bug-fix development release. No API changes; one behavior of `ShardProvider.value` is corrected to match its documentation.

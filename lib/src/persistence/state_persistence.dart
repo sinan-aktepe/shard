@@ -94,6 +94,8 @@ class PersistenceConfig<T, K> {
 ///
 /// - **Auto-save**: Automatically saves state when it changes (debounced)
 /// - **Auto-load**: Automatically loads state on initialization
+/// - **Safe by default**: Automatic saves only write actual changes, and never
+///   before the first load has settled, so they cannot wipe stored data
 /// - **Manual control**: [saveState] and [loadState] for manual persistence
 /// - **Error handling**: Callbacks for handling save/load errors
 /// - **Partial persistence**: Only persist the data you need with [toPersistence]
@@ -140,18 +142,32 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   static const String _envelopeVersionKey = '__shard_v';
   static const String _envelopePayloadKey = '__shard_p';
 
-  /// Serializes the current persistable slice into a version envelope.
-  String _wrapEnvelope(PersistenceConfig<T, K> config) {
-    final dataToSave = config.toPersistence(state);
-    final serialized = config.serializer.serialize(dataToSave);
-    return jsonEncode({
-      _envelopeVersionKey: config.version,
-      _envelopePayloadKey: serialized,
-    });
+  String _serializeSlice(PersistenceConfig<T, K> config) =>
+      config.serializer.serialize(config.toPersistence(state));
+
+  String? _trySerializeSlice(PersistenceConfig<T, K> config) {
+    try {
+      return _serializeSlice(config);
+    } catch (_) {
+      return null; // A real save reports the error via onSaveError.
+    }
   }
 
   PersistenceConfig<T, K>? _persistenceConfig;
   bool _isLoading = false;
+  bool _hasLoaded = false;
+  bool _autoSaveDeferred = false;
+
+  /// The serialized slice that needs no saving: what storage is known to hold,
+  /// or the untouched state from before anything was loaded. Automatic saves
+  /// are skipped while the slice still equals it, so a state the user never
+  /// changed cannot overwrite stored data. `null` means "always save".
+  String? _baseline;
+
+  /// Until the first load settles, the in-memory state knows nothing about the
+  /// stored data, so automatic saves must not overwrite it.
+  bool get _awaitingFirstLoad => _isLoading && !_hasLoaded;
+
   Future<void> _saveQueue = Future.value();
   _ShardLifecycleObserver? _lifecycleObserver;
 
@@ -248,7 +264,8 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       return;
     }
 
-    _persistenceConfig = PersistenceConfig<T, K>(
+    final previousKey = _persistenceConfig?.key;
+    final config = _persistenceConfig = PersistenceConfig<T, K>(
       key: key,
       storage: storage,
       serializer: serializer,
@@ -264,13 +281,19 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       flushOnPause: flushOnPause,
     );
 
+    // Re-enabling the same key (e.g. a retry) keeps the known baseline.
+    if (previousKey != key) {
+      _hasLoaded = false;
+      _baseline = _trySerializeSlice(config);
+    }
+
     // Register a lifecycle observer to flush on pause/detach, if requested.
     // Remove any observer from a previous enablePersistence call first so a
     // re-configuration cannot leak the old one.
     _removeLifecycleObserver();
     if (flushOnPause) {
       _lifecycleObserver = _ShardLifecycleObserver(() {
-        if (!isDisposed) saveState();
+        if (!isDisposed) _saveIfChanged();
       });
       WidgetsBinding.instance.addObserver(_lifecycleObserver!);
     }
@@ -310,16 +333,17 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   /// This does NOT change the in-memory state — pair it with
   /// `emit(initialState)` if you also want to reset the live state.
   ///
-  /// If you intend to dispose the shard right after clearing, call
-  /// [disablePersistence] first: otherwise the disposal flush re-saves the
-  /// current in-memory state and recreates the key you just deleted.
+  /// Disposing the shard afterwards does not recreate the key; only a later
+  /// state change (or an explicit [saveState]) writes to storage again.
   Future<void> clearPersistence() async {
     final config = _persistenceConfig;
     if (config == null) return;
     cancelDebounce(_autoSaveDebounceKey);
+    final clearedSlice = _trySerializeSlice(config);
     _saveQueue = _saveQueue.then((_) async {
       try {
         await config.storage.delete(config.key);
+        _baseline = clearedSlice;
       } catch (error, stackTrace) {
         config.onSaveError?.call(error, stackTrace);
       }
@@ -361,17 +385,43 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
         return;
       }
 
-      try {
-        await config.storage.save(config.key, _wrapEnvelope(config));
-      } catch (error, stackTrace) {
-        // Call the callback if provided
-        if (config.onSaveError != null) {
-          config.onSaveError!(error, stackTrace);
-        }
-      }
+      await _write(config);
     });
 
     return _saveQueue;
+  }
+
+  /// Queues an automatic save that is skipped when nothing changed.
+  void _saveIfChanged() {
+    if (_awaitingFirstLoad) {
+      _autoSaveDeferred = true;
+      return;
+    }
+    _saveQueue = _saveQueue.then((_) async {
+      final config = _persistenceConfig;
+      if (isDisposed || config == null) return;
+      await _write(config, onlyIfChanged: true);
+    });
+  }
+
+  Future<void> _write(
+    PersistenceConfig<T, K> config, {
+    bool onlyIfChanged = false,
+  }) async {
+    try {
+      final payload = _serializeSlice(config);
+      if (onlyIfChanged && payload == _baseline) return;
+      await config.storage.save(
+        config.key,
+        jsonEncode({
+          _envelopeVersionKey: config.version,
+          _envelopePayloadKey: payload,
+        }),
+      );
+      _baseline = payload;
+    } catch (error, stackTrace) {
+      config.onSaveError?.call(error, stackTrace);
+    }
   }
 
   /// Manually loads data from storage.
@@ -416,6 +466,8 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       if (raw == null || raw.isEmpty) {
         if (!isDisposed) {
           config.onLoadComplete?.call(null);
+          _hasLoaded = true;
+          _baseline = null; // Nothing stored, so nothing to protect.
           return true;
         }
         return false;
@@ -424,6 +476,7 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       // Detect a version envelope; otherwise treat as legacy (version 1) data.
       var storedVersion = 1;
       var payload = raw;
+      String? upToDatePayload;
       Object? decoded;
       try {
         decoded = jsonDecode(raw);
@@ -435,6 +488,7 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
           decoded.containsKey(_envelopePayloadKey)) {
         storedVersion = decoded[_envelopeVersionKey] as int;
         payload = decoded[_envelopePayloadKey] as String;
+        if (storedVersion == config.version) upToDatePayload = payload;
       }
 
       if (storedVersion < config.version && config.migrate != null) {
@@ -444,6 +498,9 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       final deserialized = config.serializer.deserialize(payload);
       if (!isDisposed) {
         config.onLoadComplete?.call(deserialized);
+        _hasLoaded = true;
+        // Legacy or migrated data stays `null` so it is rewritten.
+        _baseline = upToDatePayload;
         return true;
       }
     } catch (error, stackTrace) {
@@ -457,6 +514,10 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       }
     } finally {
       _isLoading = false;
+      if (_autoSaveDeferred) {
+        _autoSaveDeferred = false;
+        _triggerAutoSaveIfEnabled();
+      }
     }
 
     return false;
@@ -476,7 +537,7 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
 
     debounce(_autoSaveDebounceKey, () {
       if (!isDisposed) {
-        saveState();
+        _saveIfChanged();
       }
     }, duration: config.debounceDuration);
   }
@@ -485,22 +546,15 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   void disposePersistenceIfEnabled() {
     cancelDebounce(_autoSaveDebounceKey);
     _removeLifecycleObserver();
+    final canSave = !_awaitingFirstLoad;
     _isLoading = false;
 
-    // If persistence is enabled, flush any pending save before teardown.
+    // If persistence is enabled, flush unsaved changes before teardown.
     // We bypass the isDisposed guard here intentionally — disposal is the
     // one moment where we must save regardless of the disposed flag.
     final config = _persistenceConfig;
-    if (config != null) {
-      _saveQueue = _saveQueue.then((_) async {
-        try {
-          await config.storage.save(config.key, _wrapEnvelope(config));
-        } catch (error, stackTrace) {
-          if (config.onSaveError != null) {
-            config.onSaveError!(error, stackTrace);
-          }
-        }
-      });
+    if (config != null && canSave) {
+      _saveQueue = _saveQueue.then((_) => _write(config, onlyIfChanged: true));
     }
   }
 }

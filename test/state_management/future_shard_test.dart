@@ -16,7 +16,7 @@ class _OkShard extends FutureShard<int> {
   CacheService get cacheService => fake;
 
   @override
-  String get cacheKey => cacheKeyOverride ?? super.cacheKey;
+  String? get cacheKey => cacheKeyOverride ?? super.cacheKey;
 
   @override
   Future<int> build() async {
@@ -26,7 +26,7 @@ class _OkShard extends FutureShard<int> {
 }
 
 class _NoCacheShard extends _OkShard {
-  _NoCacheShard({required super.fake}) : super(value: 7);
+  _NoCacheShard({required super.fake}) : super(value: 7, cacheKeyOverride: 'k');
 
   @override
   bool get allowCache => false;
@@ -109,8 +109,8 @@ void main() {
   });
 
   test('cached value short-circuits build', () async {
-    final cache = FakeCacheService()..seed('_OkShard', 99);
-    final shard = _OkShard(fake: cache);
+    final cache = FakeCacheService()..seed('k', 99);
+    final shard = _OkShard(fake: cache, cacheKeyOverride: 'k');
     final tester = ShardTester(shard);
     addTearDown(tester.dispose);
     addTearDown(shard.dispose);
@@ -122,8 +122,8 @@ void main() {
   });
 
   test('expired cache forces refetch', () async {
-    final cache = FakeCacheService()..seedExpired('_OkShard', 99);
-    final shard = _OkShard(fake: cache);
+    final cache = FakeCacheService()..seedExpired('k', 99);
+    final shard = _OkShard(fake: cache, cacheKeyOverride: 'k');
     final tester = ShardTester(shard);
     addTearDown(tester.dispose);
     addTearDown(shard.dispose);
@@ -135,7 +135,7 @@ void main() {
   });
 
   test('allowCache: false bypasses cache layer', () async {
-    final cache = FakeCacheService()..seed('_NoCacheShard', 99);
+    final cache = FakeCacheService()..seed('k', 99);
     final shard = _NoCacheShard(fake: cache);
     final tester = ShardTester(shard);
     addTearDown(tester.dispose);
@@ -150,7 +150,7 @@ void main() {
 
   test('refresh invalidates cache and re-runs build', () async {
     final cache = FakeCacheService();
-    final shard = _OkShard(fake: cache);
+    final shard = _OkShard(fake: cache, cacheKeyOverride: 'k');
     final tester = ShardTester(shard);
     addTearDown(tester.dispose);
     addTearDown(shard.dispose);
@@ -214,6 +214,20 @@ void main() {
       expect((shard.state as AsyncData<int>).data, 7);
     },
   );
+
+  test('without a cacheKey, instances never share cached data', () async {
+    final cache = FakeCacheService();
+    final a = _OkShard(fake: cache, value: 1)..onInit();
+    await pumpEventQueue();
+    final b = _OkShard(fake: cache, value: 2)..onInit();
+    await pumpEventQueue();
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+
+    expect(a.state, const AsyncData<int>(1));
+    expect(b.state, const AsyncData<int>(2));
+    expect(cache.readCount + cache.writeCount, 0);
+  });
 
   test('cacheKey override is used', () async {
     final cache = FakeCacheService()..seed('custom_key', 123);

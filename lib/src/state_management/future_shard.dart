@@ -48,7 +48,7 @@ import 'shard.dart';
 ///
 /// ## Caching
 ///
-/// Caching is enabled by default. Customize the cache key or disable caching:
+/// Override [cacheKey] to cache the result:
 ///
 /// ```dart
 /// class UserShard extends FutureShard<User> {
@@ -57,14 +57,14 @@ import 'shard.dart';
 ///   UserShard({required this.userId});
 ///
 ///   @override
-///   String get cacheKey => 'user_$userId'; // Optional: customize cache key
+///   String get cacheKey => 'user_$userId';
 ///
 ///   @override
 ///   Future<User> build() async => api.getUser(userId);
 /// }
 /// ```
 ///
-/// To disable caching, override [allowCache]:
+/// To turn caching off conditionally, override [allowCache]:
 ///
 /// ```dart
 /// @override
@@ -88,7 +88,8 @@ abstract class FutureShard<T> extends Shard<AsyncValue<T>> {
 
   /// Whether caching is enabled for this shard.
   ///
-  /// When `true`, the shard will cache fetched data using [cacheService].
+  /// When `true` and [cacheKey] is not null, the shard caches fetched data
+  /// using [cacheService].
   /// Override this getter to disable caching:
   ///
   /// ```dart
@@ -112,23 +113,14 @@ abstract class FutureShard<T> extends Shard<AsyncValue<T>> {
 
   /// The cache key used to store and retrieve cached data.
   ///
-  /// Defaults to the runtime type name.
+  /// Defaults to `null`, which means no caching. Return a key to opt in, and
+  /// include every input that distinguishes one instance from another:
   ///
-  /// > **Important:** the default key is shared by every instance of the same
-  /// > type. For a *parameterized* shard — same type, different inputs — this
-  /// > means two instances would read and write the same cache entry and serve
-  /// > each other's data. Always override [cacheKey] to include the parameters
-  /// > that distinguish one instance from another:
-  /// >
-  /// > ```dart
-  /// > @override
-  /// > String get cacheKey => 'user_$userId';
-  /// > ```
-  /// >
-  /// > The default also relies on `runtimeType.toString()`, which is not stable
-  /// > under release-build obfuscation/tree-shaking. If a shard's cache must
-  /// > survive obfuscation, override [cacheKey] with an explicit literal.
-  String get cacheKey => runtimeType.toString();
+  /// ```dart
+  /// @override
+  /// String get cacheKey => 'user_$userId';
+  /// ```
+  String? get cacheKey => null;
 
   /// The time-to-live duration for cached data.
   ///
@@ -195,11 +187,13 @@ abstract class FutureShard<T> extends Shard<AsyncValue<T>> {
   }
 
   Future<void> _fetch() async {
+    final key = allowCache ? cacheKey : null;
+
     // Invalidate the cache before fetching, awaited: a fire-and-forget delete
     // could complete after the fresh result is written below and wipe it.
-    if (allowCache && _forceRefresh) {
+    if (key != null && _forceRefresh) {
       try {
-        await cacheService.delete(cacheKey);
+        await cacheService.delete(key);
       } catch (e) {
         // Cache delete failed; continue with the fetch.
       }
@@ -207,9 +201,9 @@ abstract class FutureShard<T> extends Shard<AsyncValue<T>> {
     }
 
     // Try to load from cache if enabled and not forcing refresh
-    if (allowCache && !_forceRefresh) {
+    if (key != null && !_forceRefresh) {
       try {
-        final cachedEntry = await cacheService.read(cacheKey);
+        final cachedEntry = await cacheService.read(key);
         if (cachedEntry != null && !cachedEntry.isExpired) {
           try {
             final cachedData = cachedEntry.data as T;
@@ -232,13 +226,13 @@ abstract class FutureShard<T> extends Shard<AsyncValue<T>> {
       if (isDisposed) return;
 
       // Save to cache if enabled
-      if (allowCache) {
+      if (key != null) {
         try {
           final entry = CacheEntry(
             data: result,
             expiryDate: DateTime.now().add(cacheTTL),
           );
-          await cacheService.write(cacheKey, entry);
+          await cacheService.write(key, entry);
         } catch (e) {
           // Cache write failed, but don't fail the fetch
         }
