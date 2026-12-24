@@ -63,13 +63,18 @@ mixin CacheMixin {
     try {
       log('[API CALL] $key');
       data = await fetcher();
-    } catch (error, _) {
+    } catch (error) {
       log('[API ERROR] $key: $error');
       if (onErrorReturnOldCache) {
-        final oldEntry = await cacheService.read(key);
-        if (oldEntry != null) {
-          log('[FALLBACK] returning cached data');
-          return oldEntry.data as T;
+        try {
+          final oldEntry = await cacheService.read(key);
+          if (oldEntry != null) {
+            log('[FALLBACK] returning cached data');
+            return oldEntry.data as T;
+          }
+        } catch (e) {
+          // Report the fetcher's error below, not the cache's.
+          log('Error while reading cache: $e');
         }
       }
       rethrow;

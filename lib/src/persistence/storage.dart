@@ -44,7 +44,7 @@
 /// ## Usage with PersistentShard
 ///
 /// ```dart
-/// class MyShard extends PersistentShard<MyState> {
+/// class MyShard extends SimplePersistentShard<MyState> {
 ///   MyShard()
 ///       : super(
 ///           MyState.initial(),

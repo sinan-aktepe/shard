@@ -261,6 +261,18 @@ abstract class Shard<T> extends ChangeNotifier
     notifyListeners();
   }
 
+  @override
+  @protected
+  void debounce(
+    String key,
+    VoidCallback callback, {
+    Duration duration = const Duration(milliseconds: 300),
+  }) {
+    // A timer started now would outlive the shard.
+    if (_isDisposed) return;
+    super.debounce(key, callback, duration: duration);
+  }
+
   /// Disposes the shard and cleans up resources.
   ///
   /// Override this method to perform cleanup in your Shard subclass.

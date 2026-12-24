@@ -120,6 +120,19 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   static const String _autoSaveDebounceKey = 'shard_persistence_save';
   PersistenceConfig<T, K>? _persistenceConfig;
   bool _isLoading = false;
+  bool _hasLoaded = false;
+  bool _autoSaveDeferred = false;
+
+  /// The serialized slice that needs no saving: what storage is known to hold,
+  /// or the untouched state from before anything was loaded. Automatic saves
+  /// are skipped while the slice still equals it, so a state nobody changed
+  /// cannot overwrite stored data. `null` means "always save".
+  String? _baseline;
+
+  /// Until the first load settles, the in-memory state knows nothing about the
+  /// stored data, so automatic saves must not overwrite it.
+  bool get _awaitingFirstLoad => _isLoading && !_hasLoaded;
+
   Future<void> _saveQueue = Future.value();
 
   @override
@@ -192,7 +205,8 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       return;
     }
 
-    _persistenceConfig = PersistenceConfig<T, K>(
+    final previousKey = _persistenceConfig?.key;
+    final config = _persistenceConfig = PersistenceConfig<T, K>(
       key: key,
       storage: storage,
       serializer: serializer,
@@ -204,6 +218,17 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       onLoadError: onLoadError,
       onLoadComplete: onLoadComplete,
     );
+
+    // Re-enabling the same key (e.g. a retry) keeps the known baseline.
+    if (previousKey != key) {
+      _hasLoaded = false;
+      try {
+        _baseline = _serializeSlice(config);
+      } catch (_) {
+        _baseline = null; // A real save reports the error via onSaveError.
+      }
+    }
+
     // Auto-load if enabled
     if (autoLoad) {
       // loadState() handles errors internally and calls onLoadError callback
@@ -255,20 +280,40 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
         return;
       }
 
-      try {
-        // Extract the data to persist from state using toPersistence
-        final dataToSave = config.toPersistence(state);
-        final serialized = config.serializer.serialize(dataToSave);
-        await config.storage.save(config.key, serialized);
-      } catch (error, stackTrace) {
-        // Call the callback if provided
-        if (config.onSaveError != null) {
-          config.onSaveError!(error, stackTrace);
-        }
-      }
+      await _write(config);
     });
 
     return _saveQueue;
+  }
+
+  /// Queues an automatic save that is skipped when nothing changed.
+  void _saveIfChanged() {
+    if (_awaitingFirstLoad) {
+      _autoSaveDeferred = true;
+      return;
+    }
+    _saveQueue = _saveQueue.then((_) async {
+      final config = _persistenceConfig;
+      if (isDisposed || config == null) return;
+      await _write(config, onlyIfChanged: true);
+    });
+  }
+
+  String _serializeSlice(PersistenceConfig<T, K> config) =>
+      config.serializer.serialize(config.toPersistence(state));
+
+  Future<void> _write(
+    PersistenceConfig<T, K> config, {
+    bool onlyIfChanged = false,
+  }) async {
+    try {
+      final serialized = _serializeSlice(config);
+      if (onlyIfChanged && serialized == _baseline) return;
+      await config.storage.save(config.key, serialized);
+      _baseline = serialized;
+    } catch (error, stackTrace) {
+      config.onSaveError?.call(error, stackTrace);
+    }
   }
 
   /// Manually loads data from storage.
@@ -315,6 +360,8 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
           : null;
       if (!isDisposed) {
         config.onLoadComplete?.call(deserialized);
+        _hasLoaded = true;
+        if (deserialized != null) _baseline = data;
         return true;
       }
     } catch (error, stackTrace) {
@@ -328,6 +375,10 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
       }
     } finally {
       _isLoading = false;
+      if (_autoSaveDeferred) {
+        _autoSaveDeferred = false;
+        _triggerAutoSaveIfEnabled();
+      }
     }
 
     return false;
@@ -347,7 +398,7 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
 
     debounce(_autoSaveDebounceKey, () {
       if (!isDisposed) {
-        saveState();
+        _saveIfChanged();
       }
     }, duration: config.debounceDuration);
   }
@@ -355,19 +406,12 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   @override
   void disposePersistenceIfEnabled() {
     cancelDebounce(_autoSaveDebounceKey);
-    _isLoading = false;
-    _saveQueue = Future.value();
 
-    // If persistence is enabled, save immediately to ensure data is persisted
-    if (_persistenceConfig != null) {
-      // Save asynchronously (fire and forget) to ensure data is persisted
-      // Note: saveState() will check isDisposed internally, so it's safe to call
-      saveState().catchError((error, stackTrace) {
-        // Call the callback if provided (only if config still exists)
-        if (_persistenceConfig?.onSaveError != null) {
-          _persistenceConfig!.onSaveError!(error, stackTrace);
-        }
-      });
+    // Write a change whose debounced save was just cancelled. This bypasses
+    // saveState(), which does nothing once the shard is disposed.
+    final config = _persistenceConfig;
+    if (config != null && config.autoSave && !_awaitingFirstLoad) {
+      _saveQueue = _saveQueue.then((_) => _write(config, onlyIfChanged: true));
     }
   }
 }

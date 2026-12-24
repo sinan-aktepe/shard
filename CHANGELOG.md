@@ -1,3 +1,38 @@
+## 1.0.2
+
+Bug fixes only; no API was added or removed.
+
+**Behavior changes to check when upgrading**
+
+* `FutureShard` now caches only if you override `cacheKey`. The default key was the class name, so `UserShard('A')` and `UserShard('B')` served each other's data. To keep caching, add e.g. `String get cacheKey => 'user_$userId';`.
+* `SimplePersistentShard` keeps a state change made before loading finished; it used to be replaced by the older stored value. If such changes build on the stored value (counters, appending to a list), override `onLoadComplete` to merge them.
+
+**Persistence**
+
+* Disposing a shard now saves a change that was still waiting for the auto-save debounce. It used to be lost.
+* Auto-save no longer writes before the first load has finished, or when the persisted data did not change, so a failed load cannot lead to stored data being overwritten by an untouched state.
+* `PersistentShard.retry()` completes only after loading has finished, and also loads when `autoLoad` is `false`.
+
+**Async and caching**
+
+* `FutureShard.refresh()` during the initial fetch no longer starts a second `build()`.
+* `FutureShard.refresh()` can no longer lose the fresh cache entry to a slow cache delete.
+* `StreamShard` reports an exception thrown by `build()` as `AsyncError` instead of crashing.
+* `CacheMixin.resolve` rethrows the fetcher's error when reading the fallback from the cache also fails.
+
+**Widgets**
+
+* `ShardProvider.value`, and the `shard` parameter of `ShardBuilder` and `ShardSelector`, now follow a new instance passed on rebuild.
+* `ShardBuilder` calls `listener`, `listenWhen` and `buildWhen` when the previous state is `null`, and passes the correct previous state after a `listener` emits.
+* `ShardSelector` builds when the selected value is `null`, and uses a changed `selector` right away.
+
+**Other**
+
+* `debounce` does nothing on a disposed shard.
+* `throttle` respects a changed `duration` once the active window ends.
+
+**Coming from 2.0.0-dev?** That line is discontinued. State persisted by 2.0.0-dev uses a different format that 1.x cannot read.
+
 ## 1.0.1
 
 * Updated README with improved documentation and examples

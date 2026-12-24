@@ -8,7 +8,7 @@ import '../serializer.dart';
 /// ## Usage
 ///
 /// ```dart
-/// class CounterShard extends PersistentShard<int> {
+/// class CounterShard extends SimplePersistentShard<int> {
 ///   CounterShard()
 ///       : super(
 ///           0,
@@ -50,7 +50,7 @@ class IntSerializer implements StateSerializer<int> {
 /// ## Usage
 ///
 /// ```dart
-/// class TemperatureShard extends PersistentShard<double> {
+/// class TemperatureShard extends SimplePersistentShard<double> {
 ///   TemperatureShard()
 ///       : super(
 ///           20.0,
@@ -92,7 +92,7 @@ class DoubleSerializer implements StateSerializer<double> {
 /// ## Usage
 ///
 /// ```dart
-/// class DarkModeShard extends PersistentShard<bool> {
+/// class DarkModeShard extends SimplePersistentShard<bool> {
 ///   DarkModeShard()
 ///       : super(
 ///           false,

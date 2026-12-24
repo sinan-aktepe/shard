@@ -100,17 +100,22 @@ abstract class StreamShard<T> extends Shard<AsyncValue<T>> {
   }
 
   void _subscribe() {
-    _subscription = build().listen(
-      (data) {
+    try {
+      _subscription = build().listen((data) {
         if (isDisposed) return;
         emit(AsyncData<T>(data));
-      },
-      onError: (Object e, StackTrace st) {
-        if (isDisposed) return;
-        addError(e, st);
-        emit(AsyncError<T>(e, st, state.dataOrNull));
-      },
-    );
+      }, onError: _handleError);
+    } catch (e, st) {
+      // build() itself failed, so there is no stream to report the error.
+      _subscription = null;
+      _handleError(e, st);
+    }
+  }
+
+  void _handleError(Object e, StackTrace st) {
+    if (isDisposed) return;
+    addError(e, st);
+    emit(AsyncError<T>(e, st, state.dataOrNull));
   }
 
   /// Disposes the shard and cancels the stream subscription.
