@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shard/shard.dart';
 
 /// A [Shard] with built-in state persistence.
@@ -24,7 +24,7 @@ import 'package:shard/shard.dart';
 ///       : super(
 ///           TodoState(status: TodoStatus.loading, todos: []),
 ///           storageFactory: () async =>
-///               SharedPreferencesStorage.getInstance(),
+///               SharedPreferencesStorage.create(),
 ///           serializer: TodoListSerializer(),
 ///         );
 ///
@@ -311,7 +311,7 @@ abstract class PersistentShard<T, K> extends Shard<T>
 ///   CounterShard()
 ///       : super(
 ///           0,
-///           storageFactory: () => SharedPreferencesStorage.getInstance(),
+///           storageFactory: () => SharedPreferencesStorage.create(),
 ///           serializer: IntSerializer(),
 ///         );
 ///

@@ -178,7 +178,7 @@ mixin StatePersistenceMixin<T, K> on Shard<T> {
   ///   super.onInit();
   ///   enablePersistence(
   ///     key: 'my_state',
-  ///     storage: await SharedPreferencesStorage.getInstance(),
+  ///     storage: myStorage,
   ///     serializer: myDataSerializer,
   ///     toPersistence: (state) => state.items,
   ///     onLoadComplete: (items) => emit(state.copyWith(

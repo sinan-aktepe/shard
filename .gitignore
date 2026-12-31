@@ -30,6 +30,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Internal specs and plans; `pub publish` would ship them otherwise
+/docs/
+
 # Documentation
 /my-docs/
 
@@ -41,3 +44,6 @@ CLAUDE.md
 .windsurfrules
 GEMINI.md
 AGENTS.md
+
+# Written and deleted by tool/check_readme.dart
+/example/readme_check/

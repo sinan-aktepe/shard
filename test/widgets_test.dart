@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shard/shard.dart';
 
@@ -13,8 +13,9 @@ class _Nullable extends Shard<int?> {
 Widget _text(BuildContext context, Object? value) => Text('$value');
 
 void main() {
-  Future<void> show(WidgetTester tester, Widget child) =>
-      tester.pumpWidget(MaterialApp(home: child));
+  Future<void> show(WidgetTester tester, Widget child) => tester.pumpWidget(
+    Directionality(textDirection: TextDirection.ltr, child: child),
+  );
 
   testWidgets('ShardProvider.value follows a new instance', (tester) async {
     final a = Counter(1), b = Counter(2);

@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Flutter ${{ matrix.flutter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version pubspec.yaml allows, and the newest one.
+        flutter: ['3.38.4', 'stable']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter != 'stable' && matrix.flutter || '' }}
+          cache: true
+
+      - run: flutter pub get
+      - run: dart analyze --fatal-infos lib test tool
+      - run: flutter test
+
+      - name: Example
+        working-directory: example
+        run: |
+          flutter pub get
+          dart analyze
+          flutter test
+
+      - name: README examples compile
+        run: dart run tool/check_readme.dart
+
+      # Formatting differs between Dart versions, so only the newest one counts.
+      - name: Format
+        if: matrix.flutter == 'stable'
+        run: dart format --output=none --set-exit-if-changed .
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: dart pub get --no-example
+      - run: dart pub publish --dry-run

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../caching/cache_entry.dart';
 import '../caching/cache_service.dart';

@@ -2,217 +2,119 @@
   <img src="https://shard-68cbe.web.app/logo.png" alt="Shard" width="96" />
 </p>
 
-<h3 align="center">Shard</h3>
+<h1 align="center">Shard</h1>
 
 <p align="center">
-  A lightweight, zero-dependency state management solution for Flutter.<br/>
-  Persistence, async, caching, debounce, throttle & service locator — all in one package.
+  State management for Flutter with persistence built in.<br/>
+  No code generation, no dependencies.
+</p>
+
+<p align="center">
+  <a href="https://pub.dev/packages/shard"><img src="https://img.shields.io/pub/v/shard.svg" alt="pub version" /></a>
+  <a href="https://github.com/sinan-aktepe/shard/actions/workflows/ci.yml"><img src="https://github.com/sinan-aktepe/shard/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/sinan-aktepe/shard/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
 </p>
 
 ---
 
-## Documentation
+A shard is a class that holds one piece of state. Call `emit` with a new state, and the widgets that
+use it rebuild. Change its base class, and the state survives an app restart.
 
-For full documentation, tutorials, and best practices visit the official docs:
+- [Quick start](#quick-start)
+- [Make it survive a restart](#make-it-survive-a-restart)
+- [Load data](#load-data)
+- [Also included](#also-included)
+- [Full documentation](https://shard-68cbe.web.app/en/getting-started/introduction)
 
-| Section | Link |
-|---------|------|
-| Getting Started | [Introduction · Installation · Quick Start](https://shard-68cbe.web.app/en/getting-started/introduction) |
-| Essentials | [Core Concepts · Widgets · Async · Caching · Observer · Locator](https://shard-68cbe.web.app/en/essentials/core-concepts) |
-| Shard Types | [FutureShard · StreamShard · PersistentShard](https://shard-68cbe.web.app/en/all-shards/future-shard) |
-| Examples | [Todo App · Infinite Scroll · Best Practices](https://shard-68cbe.web.app/en/examples/todo-app) |
+## Quick start
 
----
-
-## Table of Contents
-
-- [Why Shard?](#why-shard)
-- [Quick Start](#quick-start)
-- [What's Included](#whats-included)
-- [Core Concepts](#core-concepts)
-- [Usage Examples](#usage-examples)
-  - [FutureShard + Caching](#futureshard--caching)
-  - [StreamShard](#streamshard)
-  - [Persistence](#persistence)
-  - [Debounce & Throttle](#debounce--throttle)
-  - [ShardSelector](#shardselector)
-  - [MultiShardProvider](#multishardprovider)
-  - [ShardLocator (DI)](#shardlocator-di)
-  - [CacheMixin (Repository-Level Caching)](#cachemixin-repository-level-caching)
-  - [ShardObserver (Global Logging)](#shardobserver-global-logging)
-- [Requirements](#requirements)
-- [License](#license)
-
----
-
-## Why Shard?
-
-No code generation. No extra dependencies. A single package that covers everything you need:
-
-- **Persistent state** — Automatically save and load state across app restarts with built-in serializers.
-- **Cache support** — TTL-based in-memory caching for async shards and repositories.
-- **Helpers** — Debounce, throttle, global observer, and `AsyncValue` for handling loading/error states gracefully.
-- **Service locator** — Register and resolve singletons effortlessly with `ShardLocator`.
-
----
-
-## Quick Start
-
-Add Shard to your project:
-
-```yaml
-# pubspec.yaml
-dependencies:
-  shard: ^1.0.1
+```bash
+flutter pub add shard
 ```
 
-Define your state, provide it, and use it — three simple steps:
+Define a shard, provide it, and build from it:
 
 ```dart
-// 1. Define your state
+import 'package:flutter/material.dart';
+import 'package:shard/shard.dart';
+
 class CounterShard extends Shard<int> {
   CounterShard() : super(0);
 
   void increment() => emit(state + 1);
-  void decrement() => emit(state - 1);
 }
 
-// 2. Provide it
-class CounterApp extends StatelessWidget {
-  const CounterApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ShardProvider<CounterShard>(
+void main() {
+  runApp(
+    ShardProvider<CounterShard>(
       create: () => CounterShard(),
-      child: MaterialApp(home: CounterScreen()),
-    );
-  }
+      child: const MaterialApp(home: CounterScreen()),
+    ),
+  );
 }
 
-// 3. Use it
 class CounterScreen extends StatelessWidget {
   const CounterScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Rebuild only when state changes
-        ShardBuilder<CounterShard, int>(
+    return Scaffold(
+      body: Center(
+        child: ShardBuilder<CounterShard, int>(
           builder: (context, count) => Text('Count: $count'),
         ),
-        ElevatedButton(
-          onPressed: () => context.read<CounterShard>().increment(),
-          child: Text('+'),
-        ),
-      ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.read<CounterShard>().increment(),
+        child: const Icon(Icons.add),
+      ),
     );
   }
 }
 ```
 
----
+`ShardProvider` creates the shard and disposes it when it leaves the widget tree.
 
-## What's Included
+## Make it survive a restart
 
-| Area | What You Get |
-|------|--------------|
-| **State** | `Shard<T>` — `emit()`, `emitForce()`, lifecycle hooks, equality, observer |
-| **Async** | `FutureShard<T>`, `StreamShard<T>` — loading / data / error with `AsyncValue<T>` |
-| **Persistence** | `PersistentShard<T,K>`, `SimplePersistentShard<T>` — auto save / load with built-in serializers |
-| **Performance** | `DebounceMixin`, `ThrottleMixin` — rate limiting built into `Shard` |
-| **Cache** | `CacheService`, `MemoryCacheService`, `CacheMixin` — TTL-based caching for shards & repos |
-| **Widgets** | `ShardBuilder`, `ShardSelector`, `AsyncShardBuilder`, `MultiShardProvider` |
-| **DI** | `ShardLocator` — eager & lazy singletons, `isRegistered()`, `reset()` for tests |
-| **Observability** | `ShardObserver` — global `onChange` / `onError` hooks |
+Shard has no dependencies, so you choose where the data is stored. This example uses
+`shared_preferences`:
 
----
-
-## Core Concepts
-
-Shard follows a straightforward data flow:
-
-```
-ShardProvider            → Injects a Shard into the widget tree
-    ↓
-ShardBuilder / Selector  → Rebuilds UI when state changes
-    ↓
-Shard.emit()             → Pushes new state, notifies listeners
+```bash
+flutter pub add shared_preferences
 ```
 
-Here's a breakdown of the key building blocks:
+Then stop the app and start it again. A hot restart does not load a new plugin.
 
-- **`Shard<T>`** — Holds typed state. Call `emit()` (equality-checked) or `emitForce()` (always notifies).
-- **`ShardProvider`** — Provides a shard to descendants. Use `.value()` constructor for existing instances.
-- **`ShardBuilder`** — Rebuilds its child whenever the shard's state changes.
-- **`ShardSelector`** — Rebuilds only when a *selected slice* of state changes.
-- **`FutureShard<T>`** — Wraps a `Future` with automatic loading → data → error transitions and caching.
-- **`StreamShard<T>`** — Wraps a `Stream` with the same `AsyncValue` pattern.
-- **`PersistentShard<T,K>`** — Persists state to storage with full control over serialization.
-- **`context.read<T>()`** — Access a shard without subscribing (ideal for callbacks & event handlers).
-
----
-
-## Usage Examples
-
-### FutureShard + Caching
-
-Fetch data asynchronously with built-in caching — no boilerplate required:
+Tell shard how to save and load a string, once per app. Then change the base class of `CounterShard`.
+The widgets stay as they are:
 
 ```dart
-class UserShard extends FutureShard<User> {
-  final String userId;
-  UserShard({required this.userId});
+import 'package:shard/shard.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SharedPreferencesStorage implements StateStorage {
+  SharedPreferencesStorage(this._prefs);
+
+  static Future<SharedPreferencesStorage> create() async =>
+      SharedPreferencesStorage(await SharedPreferences.getInstance());
+
+  final SharedPreferences _prefs;
 
   @override
-  String get cacheKey => 'user_$userId';
+  Future<void> save(String key, String value) => _prefs.setString(key, value);
 
   @override
-  Duration get cacheTTL => Duration(minutes: 30);
-
-  @override
-  Future<User> build() => api.getUser(userId);
+  Future<String?> load(String key) async => _prefs.getString(key);
 }
 
-class UserScreen extends StatelessWidget {
-  const UserScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return AsyncShardBuilder<UserShard, User>(
-      onLoading: (c) => CircularProgressIndicator(),
-      onData: (c, user) => Text(user.name),
-      onError: (c, e, _) => Text('$e'),
-    );
-  }
-}
-```
-
-### StreamShard
-
-Subscribe to real-time data streams with the familiar `AsyncValue` pattern:
-
-```dart
-class MessagesStream extends StreamShard<List<Message>> {
-  final String chatId;
-  MessagesStream({required this.chatId});
-
-  @override
-  Stream<List<Message>> build() => repository.watchMessages(chatId);
-}
-```
-
-### Persistence
-
-Keep state alive across app restarts — just pick a serializer and a storage backend:
-
-```dart
 class CounterShard extends SimplePersistentShard<int> {
-  CounterShard() : super(0,
-    storageFactory: () => SharedPreferencesStorage.getInstance(),
-    serializer: IntSerializer(),
-  );
+  CounterShard()
+    : super(
+        0,
+        storageFactory: SharedPreferencesStorage.create,
+        serializer: const IntSerializer(),
+      );
 
   @override
   String get persistenceKey => 'counter';
@@ -221,154 +123,109 @@ class CounterShard extends SimplePersistentShard<int> {
 }
 ```
 
-### Debounce & Throttle
-
-Rate-limit expensive operations directly inside your shard:
+To store your own class, build a serializer from its `toJson` and `fromJson`:
 
 ```dart
-class SearchShard extends Shard<String> {
-  SearchShard() : super('');
+import 'package:shard/shard.dart';
 
-  void onQueryChanged(String query) {
-    emit(query);
-    debounce(
-      'search',
-      () => performSearch(query),
-      duration: Duration(milliseconds: 500),
-    );
-  }
+class Settings {
+  const Settings({this.darkMode = false});
 
-  Future<void> performSearch(String query) async { /* ... */ }
+  Settings.fromJson(Map<String, dynamic> json)
+    : darkMode = json['darkMode'] as bool;
+
+  final bool darkMode;
+
+  Map<String, dynamic> toJson() => {'darkMode': darkMode};
 }
 
-class FeedShard extends Shard<int> {
-  FeedShard() : super(0);
-
-  void onScrollNearEnd() {
-    throttle(
-      'loadMore',
-      () => loadMore(),
-      duration: Duration(seconds: 1),
-    );
-  }
-
-  void loadMore() => emit(state + 1);
-}
+final settingsSerializer = stateSerializer<Settings>(
+  fromJson: (json) => Settings.fromJson(json as Map<String, dynamic>),
+  toJson: (settings) => settings.toJson(),
+);
 ```
 
-### ShardSelector
+Good to know:
 
-Optimize rebuilds by selecting only the slice of state you care about:
+- **When it saves:** half a second after the last change, and when the shard is disposed. If the app is
+  killed before that, the last change is lost. Pass `debounceDuration: Duration.zero` to save at once.
+- **When it fails:** the app keeps running. The error goes to `onLoadError` or `onSaveError`, which you
+  can override, and to your `ShardObserver` if you set one.
+- **While it loads:** if the state changes before loading has finished, the new state wins.
 
-```dart
-class UserNameText extends StatelessWidget {
-  const UserNameText({super.key});
+To save only part of the state, use `PersistentShard`, as the
+[example app](https://github.com/sinan-aktepe/shard/blob/main/example/lib/main.dart) does. The
+[Persistent Shard](https://shard-68cbe.web.app/en/all-shards/persistent-shard) page covers the rest.
 
-  @override
-  Widget build(BuildContext context) {
-    return ShardSelector<UserShard, UserState, String>(
-      selector: (s) => s.name,
-      builder: (context, name) => Text('Hello, $name'),
-    );
-  }
-}
-```
+## Load data
 
-### MultiShardProvider
-
-Provide multiple shards at once without deep nesting:
+A `FutureShard` runs `build` when it is created and tracks loading, data and error for you:
 
 ```dart
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+import 'package:flutter/material.dart';
+import 'package:shard/shard.dart';
 
+class QuoteShard extends FutureShard<String> {
   @override
-  Widget build(BuildContext context) {
-    return MultiShardProvider(
-      providers: [
-        ShardProvider<AuthShard>(create: () => AuthShard()),
-        ShardProvider<SettingsShard>(create: () => SettingsShard()),
-        ShardProvider<ThemeShard>(create: () => ThemeShard()),
-      ],
-      child: MaterialApp(home: HomeScreen()),
-    );
-  }
-}
-```
-
-### ShardLocator (DI)
-
-A simple service locator for dependency injection — supports eager and lazy singletons:
-
-```dart
-class AppBootstrap {
-  static void init() {
-    ShardLocator.registerSingleton<ApiClient>(ApiClient());
-    ShardLocator.registerLazySingleton<UserRepo>(
-      () => UserRepo(ShardLocator.get<ApiClient>()),
-    );
-  }
-}
-
-class SomeService {
-  UserRepo get repo => ShardLocator.get<UserRepo>();
-}
-```
-
-### CacheMixin (Repository-Level Caching)
-
-Add caching to your repositories with a single mixin — includes stale-while-revalidate support:
-
-```dart
-class UserRepository with CacheMixin {
-  @override
-  CacheService get cacheService => MemoryCacheService();
-
-  final UserApi _api;
-  UserRepository(this._api);
-
-  Future<User> getUser(String id) => resolve<User>(
-    key: 'user_$id',
-    fetcher: () => _api.fetchUser(id),
-    ttl: Duration(minutes: 30),
-    onErrorReturnOldCache: true,
-  );
-}
-```
-
-### ShardObserver (Global Logging)
-
-Track every state change and error across your entire app:
-
-```dart
-class AppObserver extends ShardObserver {
-  @override
-  void onChange(Shard shard, Object? previousState, Object? currentState) {
-    print('${shard.runtimeType}: $previousState → $currentState');
-  }
-
-  @override
-  void onError(Shard shard, Object error, StackTrace? stackTrace) {
-    print('${shard.runtimeType} error: $error');
+  Future<String> build() async {
+    // Your API call goes here.
+    await Future<void>.delayed(const Duration(seconds: 1));
+    return 'Simplicity is prerequisite for reliability.';
   }
 }
 
 void main() {
-  Shard.observer = AppObserver();
-  runApp(MyApp());
+  runApp(
+    ShardProvider<QuoteShard>(
+      create: () => QuoteShard(),
+      child: const MaterialApp(home: QuoteScreen()),
+    ),
+  );
+}
+
+class QuoteScreen extends StatelessWidget {
+  const QuoteScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: AsyncShardBuilder<QuoteShard, String>(
+          onLoading: (context) => const CircularProgressIndicator(),
+          onData: (context, quote) => Text(quote),
+          onError: (context, error, stackTrace) => Text('Error: $error'),
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => context.read<QuoteShard>().refresh(),
+        child: const Icon(Icons.refresh),
+      ),
+    );
+  }
 }
 ```
 
----
+During a refresh, the previous data stays on screen until the new data arrives. If the refresh fails,
+`onError` is shown instead.
+
+## Also included
+
+| | |
+|---|---|
+| [StreamShard](https://shard-68cbe.web.app/en/all-shards/stream-shard) | The same loading, data and error states for a `Stream` |
+| [ShardSelector](https://shard-68cbe.web.app/en/essentials/widgets#shardselector) | Rebuilds only when the part of the state you select changes |
+| [MultiShardProvider](https://shard-68cbe.web.app/en/essentials/widgets#multishardprovider) | Provides several shards without nesting |
+| [Debounce and throttle](https://shard-68cbe.web.app/en/essentials/core-concepts#additional-helpers) | Built into every shard, for search fields and infinite scroll |
+| [ShardObserver](https://shard-68cbe.web.app/en/essentials/observing-a-shard) | One place to log every state change and error |
+| [Response caching](https://shard-68cbe.web.app/en/essentials/response-caching) | Keeps fetched data for a set time, in a `FutureShard` or a repository |
+| [ShardLocator](https://shard-68cbe.web.app/en/essentials/shard-locator) | A small service locator for API clients and repositories |
 
 ## Requirements
 
-- Dart `^3.10.3`
-- Flutter `>=1.17.0`
-- **Zero** external dependencies
+Dart 3.10.3 and Flutter 3.38.4, or newer.
 
----
+Found a bug or missing something? Please [open an issue](https://github.com/sinan-aktepe/shard/issues).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](https://github.com/sinan-aktepe/shard/blob/main/LICENSE).

@@ -22,7 +22,7 @@ import 'dart:convert';
 ///
 /// ```dart
 /// final serializer = stateSerializer<UserState>(
-///   fromJson: UserState.fromJson,
+///   fromJson: (json) => UserState.fromJson(json as Map<String, dynamic>),
 ///   toJson: (state) => state.toJson(),
 /// );
 /// ```
@@ -52,7 +52,7 @@ import 'dart:convert';
 ///           MyState.initial(),
 ///           storage: storage,
 ///           serializer: stateSerializer(
-///             fromJson: MyState.fromJson,
+///             fromJson: (json) => MyState.fromJson(json as Map<String, dynamic>),
 ///             toJson: (state) => state.toJson(),
 ///           ),
 ///         );
@@ -104,7 +104,7 @@ abstract class StateSerializer<T> {
 ///
 /// ```dart
 /// final userSerializer = stateSerializer<User>(
-///   fromJson: User.fromJson,
+///   fromJson: (json) => User.fromJson(json as Map<String, dynamic>),
 ///   toJson: (user) => user.toJson(),
 /// );
 /// ```
@@ -129,7 +129,7 @@ abstract class StateSerializer<T> {
 ///   TodoShard()
 ///       : super(
 ///           TodoState.initial(),
-///           storageFactory: () => SharedPreferencesStorage.getInstance(),
+///           storageFactory: () => SharedPreferencesStorage.create(),
 ///           serializer: stateSerializer<List<Todo>>(
 ///             fromJson: (json) => (json as List)
 ///                 .map((e) => Todo.fromJson(e as Map<String, dynamic>))

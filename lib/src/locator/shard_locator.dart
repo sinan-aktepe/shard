@@ -1,7 +1,7 @@
 /// Global service locator for registering and resolving singletons.
 ///
 /// Use [ShardLocator] to register API clients, repositories, or other
-/// singletons without a separate package. Register in [main] and resolve
+/// singletons without a separate package. Register in `main` and resolve
 /// anywhere with [get].
 ///
 /// ## Registration
