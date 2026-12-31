@@ -24,7 +24,7 @@
 ///
 ///   SharedPreferencesStorage._(this._prefs);
 ///
-///   static Future<SharedPreferencesStorage> getInstance() async {
+///   static Future<SharedPreferencesStorage> create() async {
 ///     final prefs = await SharedPreferences.getInstance();
 ///     return SharedPreferencesStorage._(prefs);
 ///   }
@@ -48,7 +48,7 @@
 ///   MyShard()
 ///       : super(
 ///           MyState.initial(),
-///           storageFactory: () => SharedPreferencesStorage.getInstance(),
+///           storageFactory: () => SharedPreferencesStorage.create(),
 ///           serializer: mySerializer,
 ///         );
 ///

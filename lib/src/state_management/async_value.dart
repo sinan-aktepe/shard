@@ -104,7 +104,7 @@ final class AsyncData<T> extends AsyncValue<T> {
 /// final error = AsyncError<int>(
 ///   Exception('Failed'),
 ///   StackTrace.current,
-///   previousData: 42,
+///   42, // previous data
 /// );
 /// ```
 final class AsyncError<T> extends AsyncValue<T> {

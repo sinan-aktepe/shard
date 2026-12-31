@@ -53,7 +53,7 @@
 /// )
 /// ```
 ///
-/// See the [documentation](https://github.com/sinanaktepe/shard) for more details.
+/// See the [documentation](https://shard-68cbe.web.app/en/getting-started/introduction) for more details.
 library;
 
 export 'src/src.dart';
