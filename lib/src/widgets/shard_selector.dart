@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import '../state_management/shard.dart';
 import 'shard_provider.dart';
 

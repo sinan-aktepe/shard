@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shard/src/src.dart';
 
 /// Non-generic interface for widgets that provide a single child slot.
@@ -49,7 +49,7 @@ class _ShardProvider<T extends Shard<dynamic>> extends InheritedWidget {
 ///
 /// [ShardProvider] makes a shard instance available to all widgets below
 /// it in the widget tree. Descendants can access the shard using
-/// [ShardProvider.of] or [context.read].
+/// [ShardProvider.of] or `context.read`.
 ///
 /// ## Creating a New Shard
 ///

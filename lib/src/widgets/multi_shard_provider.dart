@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'shard_provider.dart';
 
 /// A widget that provides multiple [Shard] instances to its descendants.

@@ -1,8 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../state_management/async_value.dart';
 import '../state_management/shard.dart';
 import 'shard_builder.dart';
+import 'default_spinner.dart';
 
 /// A widget that builds UI based on the [AsyncValue] state of a [Shard].
 ///
@@ -21,7 +22,7 @@ import 'shard_builder.dart';
 ///
 /// ## With Default Loading/Error Widgets
 ///
-/// If [onLoading] is not provided, a centered [CircularProgressIndicator] is shown.
+/// If [onLoading] is not provided, a centered spinner is shown.
 /// If [onError] is not provided, a centered error text is shown.
 ///
 /// ```dart
@@ -69,7 +70,7 @@ class AsyncShardBuilder<T extends Shard<AsyncValue<D>>, D>
 
   /// Builder for the loading state.
   ///
-  /// If not provided, defaults to a centered [CircularProgressIndicator].
+  /// If not provided, defaults to a centered spinner.
   ///
   /// ```dart
   /// onLoading: (context) => Shimmer(),
@@ -145,8 +146,7 @@ class AsyncShardBuilder<T extends Shard<AsyncValue<D>>, D>
     }
 
     // Otherwise show the loading widget
-    return onLoading?.call(context) ??
-        const Center(child: CircularProgressIndicator());
+    return onLoading?.call(context) ?? const Center(child: DefaultSpinner());
   }
 
   Widget _buildError(
@@ -166,7 +166,7 @@ class AsyncShardBuilder<T extends Shard<AsyncValue<D>>, D>
         padding: const EdgeInsets.all(16.0),
         child: Text(
           'Error: $error',
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+          style: const TextStyle(color: Color(0xFFD32F2F)),
           textAlign: TextAlign.center,
         ),
       ),
