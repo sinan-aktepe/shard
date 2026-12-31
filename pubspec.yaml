@@ -1,6 +1,6 @@
 name: shard
-description: "A powerful, lightweight state management solution for Flutter with built-in persistence, debounce, throttle, and seamless widget integration."
-version: 1.0.2
+description: "Simple Flutter state management with persistence built in: state that survives restarts, async loading, and no dependencies."
+version: 1.0.3
 homepage: https://shard-68cbe.web.app
 issue_tracker: https://github.com/sinan-aktepe/shard/issues
 documentation: https://shard-68cbe.web.app/en/getting-started/quick-start
@@ -9,7 +9,7 @@ topics: [shard, state-management, persistence, flutter-state, async]
 
 environment:
   sdk: ^3.10.3
-  flutter: ">=1.17.0"
+  flutter: ">=3.38.4"
 
 dependencies:
   flutter:

@@ -1,3 +1,19 @@
+## 1.0.3
+
+No API was added or removed.
+
+**Behavior changes to check when upgrading**
+
+* `AsyncShardBuilder` draws its own default spinner and error text instead of using Material. If you omit `onLoading` or `onError`, they look slightly different, and tests that look for a `CircularProgressIndicator` no longer find one. Pass your own `onLoading` or `onError` to choose the look.
+* `pubspec.yaml` now names the Flutter version that shard already needed: 3.38.4, the first one with Dart 3.10.3.
+
+**Other**
+
+* shard no longer imports `package:flutter/material.dart`, which Flutter has deprecated.
+* New README, in which every example compiles as printed. The old `ShardObserver` and persistence examples did not.
+* New example: a todo app whose list survives a restart.
+* Fixed API docs: a dead link, broken references, and examples for `stateSerializer`, `AsyncError` and `enablePersistence` that did not compile.
+
 ## 1.0.2
 
 Bug fixes only; no API was added or removed.
